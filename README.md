@@ -37,7 +37,8 @@ To get data off the phone, use **Tune & debug**:
 - **[docs/research-journal.md](docs/research-journal.md)**: log of hardware tests, results and
   what changed because of them.
 - **[app](app)**: the Android app.
-  - The home screen shows and plays each stomp.
+  - The home screen shows and plays each stomp, with a green/red light for incoming sensor data and
+    a large Sound on/off button for use on stage. The screen stays on while the app is open.
   - The **Tune & debug** screen has a live plot, sliders, calibration, and recording with sharing.
   - It also contains the WT901 BLE source and a small low-latency drum synth.
 - **[core](core)**: plain-Kotlin code with unit tests (`./gradlew :core:test`).

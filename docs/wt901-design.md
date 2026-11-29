@@ -118,11 +118,10 @@ At every sample (200 Hz):
 3. **Threshold** = max(`minThresholdG`, `noiseFactor` × running noise level). The noise level
    adapts over about 1 s while the detector is armed.
 4. **Trigger** on the first sample above the threshold. It then stays disarmed for `deadTimeMs`,
-   and until the feature falls below `releaseRatio` × the threshold. An optional `gyroGateDps`
-   only accepts impacts that follow real leg rotation, which rejects bumps to a standing leg.
+   and until the feature falls below `releaseRatio` × the threshold.
 5. **Velocity** (1–127) comes from how far the peak exceeds the threshold, scaled to
-   `velocityFullScaleG` with a `velocityCurve`. `peakWaitSamples` waits 0–3 samples for the true
-   peak, which gives better dynamics at 5 ms per sample.
+   `velocityFullScaleG` with a `velocityCurve`, from the triggering sample (no waiting for a
+   later peak: lowest latency first). The peak wait and gyro gate options were removed (2026-11-29).
    `eagerRatio` (off by default, Bluetooth only) fires on the last sample of a notification once
    it passes that fraction of the threshold, because the next sample may be ~80 ms away.
 6. **Zone** comes from the tilt at impact, measured about the calibrated axis. Toes up by at least
@@ -222,7 +221,8 @@ how to install it from the CI release.
 - `StompApp` owns the `StompEngine` and a `DrumSynth`: kick on note 36, snare on 38, click for
   anything else. Each synth voice is generated in code and played on a low-latency `AudioTrack`
   with a two-burst buffer. The home screen shows the reported buffer size in ms.
-- The home screen has Connect, a large flash per stomp with the velocity, Sound on/off, and
+- The home screen has a green/red light showing whether sensor data is arriving, a large flash per
+  stomp with the velocity, a large Sound on/off button for use on stage, Connect, and
   **Tune & debug**. Both screens pad for the system bars (Android 15 draws edge to edge).
 - The engine plays each stomp on the sensor's read thread (the GATT thread over Bluetooth) as
   soon as it is detected. The synth starts a voice at its next burst, which adds up to one
@@ -251,8 +251,8 @@ the full story is in [research-journal.md](research-journal.md)):
 - **The sensor's frame packing** (~8 frames per notification every ~44 ms at 200 Hz) puts the
   impact in the data ~55 ms late. The link carries every frame; the packing is in the firmware.
 - **The bandwidth register mapping** may be off by one; the read-back shows which.
-- **Walking triggers notes.** The detector can't tell a stomp from a step. A mute switch in the
-  app, or `gyroGateDps`, are the mitigations to try.
+- **Walking triggers notes.** The detector can't tell a stomp from a step. The large Sound on/off
+  button on the home screen is the mitigation: mute between songs.
 - **Clipping:** a hard shoe stomp can exceed 16 g. Detection still works, but velocity saturates;
   raise `velocityFullScaleG` towards 16.
 - **Sleep:** if the sensor powers down after a period of inactivity, the source reconnects

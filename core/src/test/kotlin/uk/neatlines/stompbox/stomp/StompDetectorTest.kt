@@ -69,7 +69,9 @@ class StompDetectorTest {
         assertEquals(c, StompConfig().with(c.toMap()))
     }
 
-    @Test fun removedTimingSettingsInOldConfigsAreIgnored() {
-        assertEquals(StompConfig.SHOE, StompConfig().with(mapOf("timing" to "STEADY", "steadyDelayMs" to "100.0")))
+    @Test fun removedSettingsInOldConfigsAreIgnored() {
+        val old = mapOf("timing" to "STEADY", "steadyDelayMs" to "100.0", "peakWaitSamples" to "2",
+            "gyroGateDps" to "50.0", "gyroGateMs" to "150.0")
+        assertEquals(StompConfig.SHOE, StompConfig().with(old))
     }
 }

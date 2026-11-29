@@ -453,6 +453,15 @@ jack, which avoids the Bluetooth packing entirely.
 - Old recordings and saved settings that name `timing` or `steadyDelayMs` still load; the keys are
   ignored. The replay tool now prints one `impact→fire` line instead of IMMEDIATE and STEADY.
 
+## 2026-11-29: Peak wait and gyro gate removed; home screen for stage use
+
+- **Removed** `peakWaitSamples` (only ever added delay) and `gyroGateDps` / `gyroGateMs` (off by
+  default, never tried on the sensor). Old configs that name them still load; the keys are ignored.
+  The gyro rate is still computed for the plot and the `--frames` trace.
+- **Home screen:** a green/red light shows whether samples arrived in the last 0.5 s, and the Sound
+  on/off button fills the lower part of the screen (green on, red off). Tune & debug also keeps the
+  screen on now.
+
 ## Open questions
 
 - **Phone audio output (~100 ms on both speaker and USB-C):** solved for USB-C: AAudio exclusive

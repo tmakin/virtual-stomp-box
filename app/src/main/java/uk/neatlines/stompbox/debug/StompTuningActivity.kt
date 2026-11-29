@@ -62,6 +62,7 @@ class StompTuningActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         engine = engineHolder ?: run { finish(); return }
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -139,12 +140,10 @@ class StompTuningActivity : Activity() {
         slider(col, "Noise factor", "×", 2.0, 15.0, 0.5, { it.noiseFactor }) { c, v -> c.copy(noiseFactor = v) }
         slider(col, "Dead time", "ms", 30.0, 300.0, 5.0, { it.deadTimeMs }) { c, v -> c.copy(deadTimeMs = v) }
         slider(col, "High-pass", "Hz", 0.5, 20.0, 0.5, { it.highPassHz }) { c, v -> c.copy(highPassHz = v) }
-        slider(col, "Peak wait", "samples", 0.0, 3.0, 1.0, { it.peakWaitSamples.toDouble() }) { c, v -> c.copy(peakWaitSamples = v.toInt()) }
         // Bluetooth only: fire on a packet's last sample at this fraction of the threshold (0 = off).
         slider(col, "Eager (last sample of a packet)", "× threshold", 0.0, 1.0, 0.05, { it.eagerRatio }) { c, v -> c.copy(eagerRatio = v) }
         slider(col, "Velocity full scale", "g", 1.0, 16.0, 0.5, { it.velocityFullScaleG }) { c, v -> c.copy(velocityFullScaleG = v) }
         slider(col, "Velocity curve", "", 0.2, 2.0, 0.05, { it.velocityCurve }) { c, v -> c.copy(velocityCurve = v) }
-        slider(col, "Gyro gate (0 = off)", "°/s", 0.0, 400.0, 10.0, { it.gyroGateDps }) { c, v -> c.copy(gyroGateDps = v) }
         col.addView(button("Reset this mode to defaults") { set { StompConfig.forMode(it.mode) } })
 
         setContentView(ScrollView(this).apply { addView(col); padForSystemBars(24); clipToPadding = false })

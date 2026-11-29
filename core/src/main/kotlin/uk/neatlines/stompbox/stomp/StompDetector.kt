@@ -59,9 +59,6 @@ class StompDetector(
     private var noise = 0.05            // running mean of |feature| while armed, g
     private var armed = true
     private var msSinceTrigger = 1e9
-    private var msSinceGyro = 1e9
-    private var pending: StompEvent? = null
-    private var pendingLeft = 0
     private val history = ArrayDeque<Pair<Double, Double>>()   // (roll, pitch) for orientation lag
 
     var triggers = 0; private set
@@ -104,8 +101,7 @@ class StompDetector(
 
         val feature = when (c.feature) { Feature.VERTICAL -> abs(hpOut); Feature.JERK -> jerk }
         val threshold = maxOf(c.minThresholdG, c.noiseFactor * noise)
-        val gyro = sqrt(sq(s.gx) + sq(s.gy) + sq(s.gz))
-        if (c.gyroGateDps <= 0 || gyro >= c.gyroGateDps) msSinceGyro = 0.0 else msSinceGyro += dtMs
+        val gyro = sqrt(sq(s.gx) + sq(s.gy) + sq(s.gz))   // for the debug plot and log only
         msSinceTrigger += dtMs
 
         if (!armed && msSinceTrigger >= c.deadTimeMs && feature < c.releaseRatio * threshold) armed = true
@@ -114,17 +110,8 @@ class StompDetector(
         lastFeature = feature; lastThreshold = threshold; lastTilt = tilt
         lastSampleNanos = sampleNanos; lastArrivalNanos = arrivalNanos
 
-        var triggered = false
-        val pend = pending
-        if (pend != null) {
-            // Waiting for the peak: keep the largest value, fire when the wait is over.
-            val better = if (feature > pend.peak) pend.copy(peak = feature) else pend
-            if (--pendingLeft <= 0) { pending = null; emit(better.copy(velocity = velocity(better.peak, threshold, c))) }
-            else pending = better
-        } else if (armed && feature > threshold && msSinceGyro <= c.gyroGateMs) {
-            triggered = true
-            trigger(feature, threshold, tilt, sampleNanos, arrivalNanos, c)
-        }
+        val triggered = armed && feature > threshold
+        if (triggered) trigger(feature, threshold, tilt, sampleNanos, arrivalNanos, c)
         onDebug?.invoke(DebugFrame(index, sampleNanos, feature, threshold, vertical, jerk, tilt, gyro, armed, triggered))
     }
 
@@ -136,7 +123,7 @@ class StompDetector(
      */
     fun onPacketEnd() {
         val c = config
-        if (c.eagerRatio <= 0 || !armed || pending != null || msSinceGyro > c.gyroGateMs) return
+        if (c.eagerRatio <= 0 || !armed) return
         if (lastFeature <= c.eagerRatio * lastThreshold) return
         eagerTriggers++
         trigger(lastFeature, lastThreshold, lastTilt, lastSampleNanos, lastArrivalNanos, c)
@@ -146,10 +133,8 @@ class StompDetector(
         armed = false; msSinceTrigger = 0.0; triggers++
         val zone = zone(tilt, c, placement)
         val ev = StompEvent(index, sampleNanos, arrivalNanos, velocity(feature, threshold, c), zone, c.note(zone), feature, tilt)
-        if (c.peakWaitSamples > 0) { pending = ev; pendingLeft = c.peakWaitSamples } else emit(ev)
+        onStomp(ev)
     }
-
-    private fun emit(e: StompEvent) = onStomp(e)
 
     private fun zone(tilt: Double, c: StompConfig, p: Placement): Zone = when {
         !c.zonesEnabled || p.tiltAxis == null -> Zone.FLAT

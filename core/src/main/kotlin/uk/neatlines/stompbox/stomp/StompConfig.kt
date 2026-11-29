@@ -22,12 +22,9 @@ data class StompConfig(
     val releaseRatio: Double = 0.5,      // re-arm once the feature falls below this × threshold …
     val deadTimeMs: Double = 90.0,       // … and at least this long after a trigger
     val highPassHz: Double = 4.0,        // VERTICAL only: removes slow leg motion
-    val peakWaitSamples: Int = 0,        // wait this many samples for a higher peak (better velocity, +5 ms each at 200 Hz)
     val eagerRatio: Double = 0.0,        // >0: at the end of a Bluetooth packet, fire if its last sample is over this × threshold
     val velocityFullScaleG: Double = 6.0,
     val velocityCurve: Double = 0.6,     // <1 makes soft stomps louder
-    val gyroGateDps: Double = 0.0,       // >0: require this much rotation in the last [gyroGateMs] (rejects bumps)
-    val gyroGateMs: Double = 150.0,
     val zonesEnabled: Boolean = false,   // heel/toe split; needs a tilt pose in the Placement. Off for the first iteration.
     val heelTiltDeg: Double = 8.0,       // toes up at least this much → HEEL
     val toeTiltDeg: Double = 8.0,        // toes down at least this much → TOE
@@ -40,10 +37,10 @@ data class StompConfig(
     fun toMap(): Map<String, String> = linkedMapOf(
         "mode" to mode.name, "feature" to feature.name,
         "minThresholdG" to "$minThresholdG", "noiseFactor" to "$noiseFactor", "releaseRatio" to "$releaseRatio",
-        "deadTimeMs" to "$deadTimeMs", "highPassHz" to "$highPassHz", "peakWaitSamples" to "$peakWaitSamples",
+        "deadTimeMs" to "$deadTimeMs", "highPassHz" to "$highPassHz",
         "eagerRatio" to "$eagerRatio",
         "velocityFullScaleG" to "$velocityFullScaleG", "velocityCurve" to "$velocityCurve",
-        "gyroGateDps" to "$gyroGateDps", "gyroGateMs" to "$gyroGateMs", "zonesEnabled" to "$zonesEnabled",
+        "zonesEnabled" to "$zonesEnabled",
         "heelTiltDeg" to "$heelTiltDeg", "toeTiltDeg" to "$toeTiltDeg", "orientationLagSamples" to "$orientationLagSamples",
         "noteFlat" to "$noteFlat", "noteHeel" to "$noteHeel", "noteToe" to "$noteToe",
     )
@@ -59,18 +56,15 @@ data class StompConfig(
             "releaseRatio" -> c.copy(releaseRatio = v.toDouble())
             "deadTimeMs" -> c.copy(deadTimeMs = v.toDouble())
             "highPassHz" -> c.copy(highPassHz = v.toDouble())
-            "peakWaitSamples" -> c.copy(peakWaitSamples = v.toInt())
             "eagerRatio" -> c.copy(eagerRatio = v.toDouble())
             "velocityFullScaleG" -> c.copy(velocityFullScaleG = v.toDouble())
             "velocityCurve" -> c.copy(velocityCurve = v.toDouble())
-            "gyroGateDps" -> c.copy(gyroGateDps = v.toDouble())
-            "gyroGateMs" -> c.copy(gyroGateMs = v.toDouble())
             "zonesEnabled" -> c.copy(zonesEnabled = v.toBooleanStrict())
             "heelTiltDeg" -> c.copy(heelTiltDeg = v.toDouble())
             "toeTiltDeg" -> c.copy(toeTiltDeg = v.toDouble())
             "orientationLagSamples" -> c.copy(orientationLagSamples = v.toInt())
-            // Removed settings (stomps always play on detection): still in older logs and saved configs.
-            "timing", "steadyDelayMs" -> c
+            // Removed settings: still in older logs and saved configs, so accepted and ignored.
+            in REMOVED_KEYS -> c
             "noteFlat" -> c.copy(noteFlat = v.toInt())
             "noteHeel" -> c.copy(noteHeel = v.toInt())
             "noteToe" -> c.copy(noteToe = v.toInt())
@@ -81,7 +75,7 @@ data class StompConfig(
 
     companion object {
         /**
-         * Starting points, chosen for the lowest latency: VERTICAL feature, no peak wait, no gyro gate.
+         * Starting points, chosen for the lowest latency: VERTICAL feature.
          * Stomps always play the moment they are detected. The app also uses 200 Hz, the
          * 2M PHY, a 247-byte MTU and CONNECTION_PRIORITY_HIGH. Measured: 86 ms impact → detected.
          * LEG uses JERK because the shin sees a weaker, less vertical impact.
@@ -92,5 +86,8 @@ data class StompConfig(
             velocityFullScaleG = 3.0,
         )
         fun forMode(m: Mode) = if (m == Mode.SHOE) SHOE else LEG
+
+        /** Timing/steady delay (stomps always play on detection), peak wait and the gyro gate. */
+        val REMOVED_KEYS = setOf("timing", "steadyDelayMs", "peakWaitSamples", "gyroGateDps", "gyroGateMs")
     }
 }

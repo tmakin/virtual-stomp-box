@@ -65,6 +65,8 @@ class StompEngine(private val context: Context, private val output: StompOutput)
     /** For the home screen's flash; called on the sensor's read thread. */
     @Volatile var onStompUi: ((StompEvent) -> Unit)? = null
     @Volatile var lastSample: WitSample? = null; private set
+    /** System.nanoTime when the latest sample arrived (0 = none yet): the home screen's data light. */
+    @Volatile var lastSampleNanos = 0L; private set
 
     var config: StompConfig
         get() = pipeline.config
@@ -89,6 +91,7 @@ class StompEngine(private val context: Context, private val output: StompOutput)
             latency.sample(arrivalNanos, kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()))
         }
         lastSample = s
+        lastSampleNanos = arrivalNanos
         recording?.post { it.sample(arrivalNanos, s) }
         calibration?.add(s)
         pipeline.onSample(s, arrivalNanos)
