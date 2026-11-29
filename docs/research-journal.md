@@ -461,6 +461,10 @@ jack, which avoids the Bluetooth packing entirely.
 - **Home screen:** a green/red light shows whether samples arrived in the last 0.5 s, and the Sound
   on/off button fills the lower part of the screen (green on, red off). Tune & debug also keeps the
   screen on now.
+- **Sensor rate fixed at 200 Hz** (2026-11-25: 50 Hz is no faster over Bluetooth and times impacts
+  worse). The rate setting is gone; replay still reads a log's own rate.
+- **Feature toggle removed:** the mode sets it (SHOE → VERTICAL, LEG → JERK, as the defaults
+  already did). A saved or logged `feature` is ignored.
 
 ## Open questions
 

@@ -23,7 +23,6 @@ import uk.neatlines.stompbox.audio.DrumSynth
 import uk.neatlines.stompbox.input.WitBleSource
 import uk.neatlines.stompbox.input.WitUsbSource
 import uk.neatlines.stompbox.latency.LatencyMeter
-import uk.neatlines.stompbox.stomp.Feature
 import uk.neatlines.stompbox.stomp.Mode
 import uk.neatlines.stompbox.stomp.StompConfig
 import uk.neatlines.stompbox.stomp.StompEngine
@@ -97,16 +96,7 @@ class StompTuningActivity : Activity() {
 
         // ---- settings
         col.addView(header("Settings"))
-        col.addView(row(
-            cycler({ "Mode: ${engine.mode}" }) { engine.mode = if (engine.mode == Mode.SHOE) Mode.LEG else Mode.SHOE },
-            cycler({ "Feature: ${engine.config.feature}" }) {
-                set { it.copy(feature = if (it.feature == Feature.VERTICAL) Feature.JERK else Feature.VERTICAL) }
-            },
-        ))
-        col.addView(cycler({ "Sensor rate: ${engine.rateHz} Hz" }) {
-            val r = StompEngine.RATES
-            engine.rateHz = r[(r.indexOf(engine.rateHz) + 1) % r.size]
-        })
+        col.addView(cycler({ "Mode: ${engine.mode}" }) { engine.mode = if (engine.mode == Mode.SHOE) Mode.LEG else Mode.SHOE })
         val synth = (application as StompApp).synth
         col.addView(cycler({ "Audio engine: ${if (synth.engine == DrumSynth.Engine.AAUDIO) "AAudio (MMAP)" else "AudioTrack"}" }) {
             synth.engine = if (synth.engine == DrumSynth.Engine.AAUDIO) DrumSynth.Engine.AUDIOTRACK else DrumSynth.Engine.AAUDIO
@@ -239,7 +229,7 @@ class StompTuningActivity : Activity() {
             }
             append("\n").append(link.format())
             if (src.status == "streaming" && link.samples > 400 && link.sampleRateHz < 0.9 * engine.rateHz) {
-                append("\n⚠ receiving %.0f of %d frames/s: the link isn't keeping up, so frames queue in the sensor and add delay. Try a lower sensor rate."
+                append("\n⚠ receiving %.0f of %d frames/s: the link isn't keeping up, so frames queue in the sensor and add delay."
                     .format(link.sampleRateHz, engine.rateHz))
             }
             append("\nmode ${c.mode}  feature ${c.feature}")

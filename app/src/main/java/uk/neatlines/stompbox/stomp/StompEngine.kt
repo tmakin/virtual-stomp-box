@@ -35,7 +35,7 @@ fun interface StompOutput {
 class StompEngine(private val context: Context, private val output: StompOutput) {
     private val prefs = context.getSharedPreferences("stomp", Context.MODE_PRIVATE)
 
-    val pipeline = StompPipeline(loadConfig(loadMode()), loadPlacement(), loadRate()) { e, at -> onStomp(e, at) }
+    val pipeline = StompPipeline(loadConfig(loadMode()), loadPlacement(), RATE_HZ) { e, at -> onStomp(e, at) }
     val ble = WitBleSource(context, pipeline.rateHz, onSample = ::onSample, onPacketEnd = pipeline::onPacketEnd)
     val usb = WitUsbSource(context, pipeline.rateHz, onSample = ::onSample).apply { onOpened = pipeline::restartClock }
 
@@ -55,10 +55,8 @@ class StompEngine(private val context: Context, private val output: StompOutput)
     /** The link in use. */
     val source: SensorSource get() = if (wired) usb else ble
 
-    /** Sensor output rate, Hz (50, 100 or 200). Lower it if the link can't carry every frame. */
-    var rateHz: Int
-        get() = pipeline.rateHz
-        set(v) { prefs.edit().putInt("rateHz", v).apply(); ble.rateHz = v; usb.rateHz = v; pipeline.rateHz = v }
+    /** Sensor output rate, Hz: fixed at [RATE_HZ] (50 and 100 Hz were no faster over Bluetooth, and time impacts worse). */
+    val rateHz: Int get() = pipeline.rateHz
 
     /** Latest stomps for the UI, newest last. */
     val recentStomps = ArrayDeque<StompEvent>()
@@ -223,9 +221,6 @@ class StompEngine(private val context: Context, private val output: StompOutput)
 
     // ---- settings ---------------------------------------------------------------------------
 
-    /** A saved rate that has since been dropped from [RATES] falls back to the fastest. */
-    private fun loadRate() = prefs.getInt("rateHz", RATES[0]).takeIf { it in RATES } ?: RATES[0]
-
     private fun loadMode() = prefs.getString("mode", null)?.let { Mode.valueOf(it) } ?: Mode.SHOE
 
     private fun loadConfig(m: Mode): StompConfig {
@@ -247,7 +242,7 @@ class StompEngine(private val context: Context, private val output: StompOutput)
     }.getOrDefault(Placement.DEFAULT)
 
     companion object {
-        val RATES = listOf(200, 100, 50)
+        const val RATE_HZ = 200
         const val MAX_THRESHOLD_G = 2.0
     }
 }

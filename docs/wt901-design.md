@@ -161,7 +161,8 @@ mode keeps its own tuning.
   detected), output (play → drum heard) and total (impact → drum heard). See "Latency" below.
 - **Live plot of the last 4 s:** the feature (white), the threshold (red dashed) and a dot on each stomp.
 - **Last stomp:** velocity and peak.
-- **Toggles:** mode, feature and sensor rate (200 / 100 / 50 Hz).
+- **Toggles:** mode (SHOE thresholds the vertical acceleration, LEG the jerk). The sensor rate is
+  fixed at 200 Hz.
 - **Heel/toe zones are off** for the first iteration: one stomp, one sound. The code is still in
   the detector (`zonesEnabled`), with no UI.
 - **Sliders** for every setting. Changes apply immediately and are saved for the current mode.
@@ -177,7 +178,7 @@ mode keeps its own tuning.
 ```bash
 # use absolute paths: the tool runs from core/
 ./gradlew :core:run --args="$PWD/stomp-log.csv"                                 # reproduce the live run
-./gradlew :core:run --args="$PWD/stomp-log.csv feature=JERK minThresholdG=0.9"  # try other settings
+./gradlew :core:run --args="$PWD/stomp-log.csv mode=LEG minThresholdG=0.9"  # try other settings
 ./gradlew :core:run --args="$PWD/stomp-log.csv --sweep minThresholdG=0.6:2.0:0.2"
 ./gradlew :core:run --args="$PWD/stomp-log.csv --frames $PWD/frames.csv" && uv run tools/plot_stomp_frames.py frames.csv
 ```
@@ -205,7 +206,7 @@ better than the model's.
 
 1. Strap the sensor on, connect, and check that the status shows rate reg 0x0B, bandwidth 0x02 and
    about 200 Hz. If frames per event × (1000 / interval in ms) comes out well below 200, the link
-   can't carry 200 Hz; try 100 Hz.
+   isn't keeping up (the rate is fixed at 200 Hz): move the phone closer to the sensor.
 2. Calibrate. The angle error should be under about 5°.
 3. Stand, shift your weight, and walk on the spot. The white trace should stay under the red line.
 4. Do 20 soft and 20 hard stomps in each zone. Every stomp should get exactly one dot of the

@@ -22,8 +22,9 @@ class StompDetectorTest {
 
     @Test fun detectsEveryStompOnceWithZones() {
         val st = stomps(30)
-        for (feature in Feature.entries) {
-            val ev = runDetector(StompConfig.SHOE.copy(feature = feature, zonesEnabled = true), st)
+        for (mode in Mode.entries) {     // SHOE thresholds VERTICAL, LEG thresholds JERK
+            val feature = StompConfig.SHOE.copy(mode = mode).feature
+            val ev = runDetector(StompConfig.SHOE.copy(mode = mode, zonesEnabled = true), st)
             assertEquals("$feature count", st.size, ev.size)
             ev.zip(st).forEach { (e, s) ->
                 assertEquals("$feature timing", s.atSample.toLong(), e.sampleIndex)
@@ -69,9 +70,14 @@ class StompDetectorTest {
         assertEquals(c, StompConfig().with(c.toMap()))
     }
 
+    @Test fun featureFollowsMode() {
+        assertEquals(Feature.VERTICAL, StompConfig.SHOE.feature)
+        assertEquals(Feature.JERK, StompConfig.LEG.feature)
+    }
+
     @Test fun removedSettingsInOldConfigsAreIgnored() {
         val old = mapOf("timing" to "STEADY", "steadyDelayMs" to "100.0", "peakWaitSamples" to "2",
-            "gyroGateDps" to "50.0", "gyroGateMs" to "150.0")
+            "gyroGateDps" to "50.0", "gyroGateMs" to "150.0", "feature" to "JERK")
         assertEquals(StompConfig.SHOE, StompConfig().with(old))
     }
 }

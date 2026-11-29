@@ -14,7 +14,7 @@ import java.util.Locale
  *
  * ```
  * ./gradlew run --args="stomp-log.csv"                                  # same settings as live
- * ./gradlew run --args="stomp-log.csv minThresholdG=1.5 feature=JERK"   # try other settings
+ * ./gradlew run --args="stomp-log.csv minThresholdG=1.5 mode=LEG"       # try other settings
  * ./gradlew run --args="stomp-log.csv --sweep minThresholdG=0.6:2.0:0.2"
  * ./gradlew run --args="stomp-log.csv --frames frames.csv"              # per-sample trace for tools/plot_stomp_log.py
  * ```

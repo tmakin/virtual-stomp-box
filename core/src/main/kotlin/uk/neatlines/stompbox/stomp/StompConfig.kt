@@ -1,6 +1,6 @@
 package uk.neatlines.stompbox.stomp
 
-/** What the detector thresholds. Both are computed and plotted; the debug screen picks one. */
+/** What the detector thresholds. Both are computed and plotted; the mode picks one ([StompConfig.feature]). */
 enum class Feature {
     /** High-passed acceleration along gravity (from the orientation). Best on the shoe. */
     VERTICAL,
@@ -16,7 +16,6 @@ enum class Zone { FLAT, HEEL, TOE }
  */
 data class StompConfig(
     val mode: Mode = Mode.SHOE,
-    val feature: Feature = Feature.VERTICAL,
     val minThresholdG: Double = 1.2,
     val noiseFactor: Double = 6.0,       // threshold = max(min, noiseFactor × running noise level)
     val releaseRatio: Double = 0.5,      // re-arm once the feature falls below this × threshold …
@@ -31,11 +30,14 @@ data class StompConfig(
     val orientationLagSamples: Int = 2,  // read orientation from before the impact disturbed it
     val noteFlat: Int = 36, val noteHeel: Int = 36, val noteToe: Int = 38,
 ) {
+    /** SHOE thresholds the vertical acceleration; LEG the jerk, since the shin sees a weaker, less vertical impact. */
+    val feature: Feature get() = if (mode == Mode.LEG) Feature.JERK else Feature.VERTICAL
+
     fun note(zone: Zone) = when (zone) { Zone.FLAT -> noteFlat; Zone.HEEL -> noteHeel; Zone.TOE -> noteToe }
 
     /** `key=value` pairs for the log header and presets. */
     fun toMap(): Map<String, String> = linkedMapOf(
-        "mode" to mode.name, "feature" to feature.name,
+        "mode" to mode.name,
         "minThresholdG" to "$minThresholdG", "noiseFactor" to "$noiseFactor", "releaseRatio" to "$releaseRatio",
         "deadTimeMs" to "$deadTimeMs", "highPassHz" to "$highPassHz",
         "eagerRatio" to "$eagerRatio",
@@ -50,7 +52,6 @@ data class StompConfig(
         var c = this
         for ((k, v) in overrides) c = when (k) {
             "mode" -> c.copy(mode = Mode.valueOf(v.uppercase()))
-            "feature" -> c.copy(feature = Feature.valueOf(v.uppercase()))
             "minThresholdG" -> c.copy(minThresholdG = v.toDouble())
             "noiseFactor" -> c.copy(noiseFactor = v.toDouble())
             "releaseRatio" -> c.copy(releaseRatio = v.toDouble())
@@ -82,12 +83,12 @@ data class StompConfig(
          */
         val SHOE = StompConfig()
         val LEG = StompConfig(
-            mode = Mode.LEG, feature = Feature.JERK, minThresholdG = 0.8, noiseFactor = 5.0,
+            mode = Mode.LEG, minThresholdG = 0.8, noiseFactor = 5.0,
             velocityFullScaleG = 3.0,
         )
         fun forMode(m: Mode) = if (m == Mode.SHOE) SHOE else LEG
 
-        /** Timing/steady delay (stomps always play on detection), peak wait and the gyro gate. */
-        val REMOVED_KEYS = setOf("timing", "steadyDelayMs", "peakWaitSamples", "gyroGateDps", "gyroGateMs")
+        /** Timing/steady delay (stomps always play on detection), peak wait, the gyro gate, and feature (now set by mode). */
+        val REMOVED_KEYS = setOf("timing", "steadyDelayMs", "peakWaitSamples", "gyroGateDps", "gyroGateMs", "feature")
     }
 }
