@@ -445,6 +445,27 @@ jack, which avoids the Bluetooth packing entirely.
   Bluetooth. That leaves the detector (~30 ms from impact to the detected sample) and the old
   phone's audio output. Untested: needs the old phone, and a USB-C (or OTG) cable or adapter.
 
+## 2026-11-28: Timing setting removed
+
+- **Change:** removed the Timing toggle (IMMEDIATE / STEADY) and the Steady delay slider. Stomps
+  always play the moment they are detected. STEADY needed a ~100 ms delay to cover the sensor's
+  batched notifications (2026-11-25), which costs far more than the jitter it removes.
+- Old recordings and saved settings that name `timing` or `steadyDelayMs` still load; the keys are
+  ignored. The replay tool now prints one `impact→fire` line instead of IMMEDIATE and STEADY.
+
+## 2026-11-29: Peak wait and gyro gate removed; home screen for stage use
+
+- **Removed** `peakWaitSamples` (only ever added delay) and `gyroGateDps` / `gyroGateMs` (off by
+  default, never tried on the sensor). Old configs that name them still load; the keys are ignored.
+  The gyro rate is still computed for the plot and the `--frames` trace.
+- **Home screen:** a green/red light shows whether samples arrived in the last 0.5 s, and the Sound
+  on/off button fills the lower part of the screen (green on, red off). Tune & debug also keeps the
+  screen on now.
+- **Sensor rate fixed at 200 Hz** (2026-11-25: 50 Hz is no faster over Bluetooth and times impacts
+  worse). The rate setting is gone; replay still reads a log's own rate.
+- **Feature toggle removed:** the mode sets it (SHOE → VERTICAL, LEG → JERK, as the defaults
+  already did). A saved or logged `feature` is ignored.
+
 ## Open questions
 
 - **Phone audio output (~100 ms on both speaker and USB-C):** solved for USB-C: AAudio exclusive

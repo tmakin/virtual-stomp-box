@@ -50,6 +50,11 @@ notifications in pairs, so detected sample → arrival reaches ~97 ms: the defau
 (slider up to 150). **IMMEDIATE** is about 10 ms quicker but jitters by a whole connection
 interval.
 
+**Update (2026-11-28):** STEADY timing and its delay setting have been removed. With the real
+sensor's ~100 ms worst case, STEADY added far more delay than the jitter it removed, so the app
+always plays a stomp the moment it is detected. Old logs and saved configs that still name
+`timing` or `steadyDelayMs` load as before; those keys are ignored.
+
 **Neither mode meets the original ≤10 ms target with this sensor.** Both modes are a toggle on
 the tuning screen, so try both while playing. The replay tool prints both figures from a single
 recording made with the microphone on.
@@ -80,7 +85,6 @@ WT901 ──BLE notify (FFE4)──▶ WitBleSource        takes System.nanoTime
                            SampleClock            arrival times → estimated sample times
                            LinkStats              frames per event, connection interval, lag
                            StompDetector          orientation + accel → StompEvent(zone, velocity)
-                           StompTiming            IMMEDIATE / STEADY fire time
                               ▼
                          StompEngine ──▶ StompOutput.play(note, velocity)   (app's sound engine)
                               ├─▶ StompLogWriter  recording (CSV) ──share──▶ laptop: Replay, plot
@@ -92,7 +96,7 @@ WT901 ──BLE notify (FFE4)──▶ WitBleSource        takes System.nanoTime
 | `wit/WitProtocol.kt`: UUIDs, commands, frame parser | `core` | unit tests |
 | `wit/SampleClock.kt` | `core` | unit tests (jitter, dropped frames, crystal error) |
 | `stomp/Orientation.kt`: gravity from angles, calibration, tilt | `core` | unit tests |
-| `stomp/StompConfig.kt`, `StompDetector.kt`, `StompTiming.kt`, `StompPipeline.kt` | `core` | unit tests on simulated stomps |
+| `stomp/StompConfig.kt`, `StompDetector.kt`, `StompPipeline.kt` | `core` | unit tests on simulated stomps |
 | `debug/StompLog.kt`, `LinkStats.kt`, `Replay.kt` | `core` | round-trip test; replay run on a synthetic log |
 | `input/WitBleSource.kt`, `stomp/StompEngine.kt`, `debug/StompTuningActivity.kt`, `debug/StompPlotView.kt` | `app` | on a Pixel 8a (see the journal) |
 | `input/WitUsbSource.kt`: the sensor over its USB cable, for a phone wired to the sensor (home screen "Sensor link") | `app` | compiled by CI only; not run on a phone yet |
@@ -114,11 +118,10 @@ At every sample (200 Hz):
 3. **Threshold** = max(`minThresholdG`, `noiseFactor` × running noise level). The noise level
    adapts over about 1 s while the detector is armed.
 4. **Trigger** on the first sample above the threshold. It then stays disarmed for `deadTimeMs`,
-   and until the feature falls below `releaseRatio` × the threshold. An optional `gyroGateDps`
-   only accepts impacts that follow real leg rotation, which rejects bumps to a standing leg.
+   and until the feature falls below `releaseRatio` × the threshold.
 5. **Velocity** (1–127) comes from how far the peak exceeds the threshold, scaled to
-   `velocityFullScaleG` with a `velocityCurve`. `peakWaitSamples` waits 0–3 samples for the true
-   peak, which gives better dynamics at 5 ms per sample.
+   `velocityFullScaleG` with a `velocityCurve`, from the triggering sample (no waiting for a
+   later peak: lowest latency first). The peak wait and gyro gate options were removed (2026-11-29).
    `eagerRatio` (off by default, Bluetooth only) fires on the last sample of a notification once
    it passes that fraction of the threshold, because the next sample may be ~80 ms away.
 6. **Zone** comes from the tilt at impact, measured about the calibrated axis. Toes up by at least
@@ -158,9 +161,8 @@ mode keeps its own tuning.
   detected), output (play → drum heard) and total (impact → drum heard). See "Latency" below.
 - **Live plot of the last 4 s:** the feature (white), the threshold (red dashed) and a dot on each stomp.
 - **Last stomp:** velocity and peak.
-- **Toggles:** mode, feature, timing (IMMEDIATE / STEADY) and sensor rate (200 / 100 / 50 Hz).
-  STEADY also shows a count of frames that arrived too late for the delay; raise "Steady delay" if
-  it climbs.
+- **Toggles:** mode (SHOE thresholds the vertical acceleration, LEG the jerk). The sensor rate is
+  fixed at 200 Hz.
 - **Heel/toe zones are off** for the first iteration: one stomp, one sound. The code is still in
   the detector (`zonesEnabled`), with no UI.
 - **Sliders** for every setting. Changes apply immediately and are saved for the current mode.
@@ -176,7 +178,7 @@ mode keeps its own tuning.
 ```bash
 # use absolute paths: the tool runs from core/
 ./gradlew :core:run --args="$PWD/stomp-log.csv"                                 # reproduce the live run
-./gradlew :core:run --args="$PWD/stomp-log.csv feature=JERK minThresholdG=0.9"  # try other settings
+./gradlew :core:run --args="$PWD/stomp-log.csv mode=LEG minThresholdG=0.9"  # try other settings
 ./gradlew :core:run --args="$PWD/stomp-log.csv --sweep minThresholdG=0.6:2.0:0.2"
 ./gradlew :core:run --args="$PWD/stomp-log.csv --frames $PWD/frames.csv" && uv run tools/plot_stomp_frames.py frames.csv
 ```
@@ -194,8 +196,7 @@ try all this before the sensor is strapped on. Here is the output on that synthe
 ```
 link: rate 200.1 Hz, 2.29 frames/event, interval median 11.20 ms p95 11.41, lag median 5.0 p95 10.1 max 28.6 ms
 stomps: 40  zones {FLAT=14, TOE=13, HEEL=13}
-IMMEDIATE impact→fire: median 8.1 ms  p95 16.8 ms  spread(p5–p95) 13.8 ms (±6.9)  missed=0 false=0
-STEADY (25.0 ms) impact→fire: median 28.0 ms  p95 28.2 ms  spread 0.3 ms (±0.1)  late=0
+impact→fire: median 8.1 ms  p95 16.8 ms  spread(p5–p95) 13.8 ms (±6.9)  missed=0 false=0
 ```
 
 The synthetic log has no sensor-internal delay and no sample-phase error, so these figures are
@@ -205,14 +206,13 @@ better than the model's.
 
 1. Strap the sensor on, connect, and check that the status shows rate reg 0x0B, bandwidth 0x02 and
    about 200 Hz. If frames per event × (1000 / interval in ms) comes out well below 200, the link
-   can't carry 200 Hz; try 100 Hz.
+   isn't keeping up (the rate is fixed at 200 Hz): move the phone closer to the sensor.
 2. Calibrate. The angle error should be under about 5°.
 3. Stand, shift your weight, and walk on the spot. The white trace should stay under the red line.
 4. Do 20 soft and 20 hard stomps in each zone. Every stomp should get exactly one dot of the
    right colour.
 5. Record a minute of real playing with the mic on, share it, and run the sweep on the laptop.
    Copy the winning values into the sliders.
-6. Play with IMMEDIATE and then STEADY, and keep whichever feels better.
 
 ## The test app
 
@@ -222,11 +222,11 @@ how to install it from the CI release.
 - `StompApp` owns the `StompEngine` and a `DrumSynth`: kick on note 36, snare on 38, click for
   anything else. Each synth voice is generated in code and played on a low-latency `AudioTrack`
   with a two-burst buffer. The home screen shows the reported buffer size in ms.
-- The home screen has Connect, a large flash per stomp with the velocity, Sound on/off, and
+- The home screen has a green/red light showing whether sensor data is arriving, a large flash per
+  stomp with the velocity, a large Sound on/off button for use on stage, Connect, and
   **Tune & debug**. Both screens pad for the system bars (Android 15 draws edge to edge).
-- The engine plays IMMEDIATE stomps on the GATT thread. STEADY stomps go through a high-priority
-  scheduler thread that wakes at the target time. That is usually well under 1 ms off target,
-  but it hasn't been measured. The synth starts a voice at its next burst, which adds up to one
+- The engine plays each stomp on the sensor's read thread (the GATT thread over Bluetooth) as
+  soon as it is detected. The synth starts a voice at its next burst, which adds up to one
   burst (about 2–4 ms) of jitter. Starting voices at a given frame inside the synth would remove
   that.
 - Settings, calibration and the mode are kept in SharedPreferences. Recordings are saved to
@@ -252,8 +252,8 @@ the full story is in [research-journal.md](research-journal.md)):
 - **The sensor's frame packing** (~8 frames per notification every ~44 ms at 200 Hz) puts the
   impact in the data ~55 ms late. The link carries every frame; the packing is in the firmware.
 - **The bandwidth register mapping** may be off by one; the read-back shows which.
-- **Walking triggers notes.** The detector can't tell a stomp from a step. A mute switch in the
-  app, or `gyroGateDps`, are the mitigations to try.
+- **Walking triggers notes.** The detector can't tell a stomp from a step. The large Sound on/off
+  button on the home screen is the mitigation: mute between songs.
 - **Clipping:** a hard shoe stomp can exceed 16 g. Detection still works, but velocity saturates;
   raise `velocityFullScaleG` towards 16.
 - **Sleep:** if the sensor powers down after a period of inactivity, the source reconnects

@@ -2,7 +2,6 @@ package uk.neatlines.stompbox.stomp
 
 import android.content.Context
 import android.os.Build
-import android.os.Process
 import android.util.Log
 import uk.neatlines.stompbox.debug.LinkStats
 import uk.neatlines.stompbox.debug.StompLogWriter
@@ -15,14 +14,12 @@ import uk.neatlines.stompbox.wit.WitSample
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.PriorityBlockingQueue
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.locks.LockSupport
 
 /** What the app's sound engine has to provide. */
 fun interface StompOutput {
-    /** Play now. Called on the sensor's read thread (IMMEDIATE) or the scheduler thread (STEADY). */
+    /** Play now. Called on the sensor's read thread. */
     fun play(note: Int, velocity: Int)
 }
 
@@ -38,7 +35,7 @@ fun interface StompOutput {
 class StompEngine(private val context: Context, private val output: StompOutput) {
     private val prefs = context.getSharedPreferences("stomp", Context.MODE_PRIVATE)
 
-    val pipeline = StompPipeline(loadConfig(loadMode()), loadPlacement(), loadRate()) { e, at -> onStomp(e, at) }
+    val pipeline = StompPipeline(loadConfig(loadMode()), loadPlacement(), RATE_HZ) { e, at -> onStomp(e, at) }
     val ble = WitBleSource(context, pipeline.rateHz, onSample = ::onSample, onPacketEnd = pipeline::onPacketEnd)
     val usb = WitUsbSource(context, pipeline.rateHz, onSample = ::onSample).apply { onOpened = pipeline::restartClock }
 
@@ -58,16 +55,16 @@ class StompEngine(private val context: Context, private val output: StompOutput)
     /** The link in use. */
     val source: SensorSource get() = if (wired) usb else ble
 
-    /** Sensor output rate, Hz (50, 100 or 200). Lower it if the link can't carry every frame. */
-    var rateHz: Int
-        get() = pipeline.rateHz
-        set(v) { prefs.edit().putInt("rateHz", v).apply(); ble.rateHz = v; usb.rateHz = v; pipeline.rateHz = v }
+    /** Sensor output rate, Hz: fixed at [RATE_HZ] (50 and 100 Hz were no faster over Bluetooth, and time impacts worse). */
+    val rateHz: Int get() = pipeline.rateHz
 
     /** Latest stomps for the UI, newest last. */
     val recentStomps = ArrayDeque<StompEvent>()
     /** For the home screen's flash; called on the sensor's read thread. */
     @Volatile var onStompUi: ((StompEvent) -> Unit)? = null
     @Volatile var lastSample: WitSample? = null; private set
+    /** System.nanoTime when the latest sample arrived (0 = none yet): the home screen's data light. */
+    @Volatile var lastSampleNanos = 0L; private set
 
     var config: StompConfig
         get() = pipeline.config
@@ -92,41 +89,21 @@ class StompEngine(private val context: Context, private val output: StompOutput)
             latency.sample(arrivalNanos, kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()))
         }
         lastSample = s
+        lastSampleNanos = arrivalNanos
         recording?.post { it.sample(arrivalNanos, s) }
         calibration?.add(s)
         pipeline.onSample(s, arrivalNanos)
     }
 
-    private fun onStomp(e: StompEvent, fireAtNanos: Long) {
-        if (fireAtNanos <= System.nanoTime()) output.play(e.note, e.velocity) else scheduler.schedule(fireAtNanos, e)
-        recording?.post { it.stomp(e, fireAtNanos) }
-        if (latencyProbe != null) latency.stomp(e.arrivalNanos, maxOf(fireAtNanos, e.arrivalNanos))
+    private fun onStomp(e: StompEvent, firedNanos: Long) {
+        output.play(e.note, e.velocity)
+        recording?.post { it.stomp(e, firedNanos) }
+        if (latencyProbe != null) latency.stomp(e.arrivalNanos, firedNanos)
         synchronized(recentStomps) { recentStomps.addLast(e); while (recentStomps.size > 50) recentStomps.removeFirst() }
         onStompUi?.invoke(e)
         // Live debug without the app UI: adb logcat -s Stomp
         Log.d("Stomp", "zone=${e.zone} vel=${e.velocity} peak=%.2f tilt=%.1f lag=%.1fms".format(
             e.peak, e.tiltDeg, (e.arrivalNanos - e.sampleNanos) / 1e6))
-    }
-
-    /** STEADY timing: sleeps until each stomp's target time, then plays it. */
-    private val scheduler = object {
-        private val queue = PriorityBlockingQueue<Pair<Long, StompEvent>>(16, compareBy { it.first })
-        private val thread = Thread({
-            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            while (true) {
-                val (at, e) = queue.take()
-                // Park until ~0.5 ms before, then spin: parkNanos alone can overshoot by a millisecond.
-                while (true) {
-                    val left = at - System.nanoTime()
-                    if (left <= 0) break
-                    if (left > 500_000) LockSupport.parkNanos(left - 500_000) else Thread.yield()
-                    if (queue.peek()?.let { it.first < at } == true) { queue.put(at to e); break }
-                }
-                if (at <= System.nanoTime()) output.play(e.note, e.velocity)
-            }
-        }, "stomp-scheduler").apply { isDaemon = true; start() }
-
-        fun schedule(at: Long, e: StompEvent) = queue.put(at to e)
     }
 
     // ---- calibration ------------------------------------------------------------------------
@@ -244,9 +221,6 @@ class StompEngine(private val context: Context, private val output: StompOutput)
 
     // ---- settings ---------------------------------------------------------------------------
 
-    /** A saved rate that has since been dropped from [RATES] falls back to the fastest. */
-    private fun loadRate() = prefs.getInt("rateHz", RATES[0]).takeIf { it in RATES } ?: RATES[0]
-
     private fun loadMode() = prefs.getString("mode", null)?.let { Mode.valueOf(it) } ?: Mode.SHOE
 
     private fun loadConfig(m: Mode): StompConfig {
@@ -268,7 +242,7 @@ class StompEngine(private val context: Context, private val output: StompOutput)
     }.getOrDefault(Placement.DEFAULT)
 
     companion object {
-        val RATES = listOf(200, 100, 50)
+        const val RATE_HZ = 200
         const val MAX_THRESHOLD_G = 2.0
     }
 }
